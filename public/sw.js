@@ -18,11 +18,34 @@ async function putAll(name, responses) {
   await Promise.all(ASSETS.map((asset, index) => cache.put(asset, responses[index])));
 }
 
-/** Stores a new version next to the live one, only once every file has arrived. */
+async function sameBody(response, cached) {
+  if (!cached) return false;
+  const [fresh, current] = (await Promise.all([response.clone().arrayBuffer(), cached.arrayBuffer()])).map((buffer) => new Uint8Array(buffer));
+  return fresh.length === current.length && fresh.every((byte, index) => byte === current[index]);
+}
+
+/** Stores a new version next to the live one, only once every file has arrived, and tells the open pages. */
 async function stage() {
+  const live = await caches.open(LIVE);
+  const firstVisit = !(await live.match("./"));
   const responses = await Promise.all(ASSETS.map(download));
+  const same = await Promise.all(ASSETS.map(async (asset, index) => sameBody(responses[index], await live.match(asset))));
   await caches.delete(STAGED);
+  if (!same.includes(false)) return;
   await putAll(STAGED, responses);
+  // On a first visit the page already runs this version.
+  if (firstVisit) return promote();
+  for (const client of await self.clients.matchAll({ type: "window", includeUncontrolled: true })) client.postMessage("update-ready");
+}
+
+let staging;
+
+/** Runs one check at a time: two of them would overwrite each other's staged files. */
+function checkForUpdate() {
+  staging ??= stage().finally(() => {
+    staging = undefined;
+  });
+  return staging;
 }
 
 /** Makes a complete staged version live. The staged copy goes last, so an interrupted run is redone. */
@@ -38,8 +61,12 @@ async function promote() {
 const fromLive = async (url) => (await caches.open(LIVE)).match(url);
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(stage());
+  event.waitUntil(checkForUpdate());
   self.skipWaiting();
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data === "check-update") event.waitUntil(checkForUpdate().catch(() => {}));
 });
 
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -59,5 +86,5 @@ self.addEventListener("fetch", (event) => {
     .then(() => fromLive("./"))
     .then((cached) => cached ?? fetch(request));
   event.respondWith(page);
-  event.waitUntil(page.then(stage).catch(() => {}));
+  event.waitUntil(page.then(checkForUpdate).catch(() => {}));
 });

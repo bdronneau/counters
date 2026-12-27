@@ -367,6 +367,19 @@ footer {
   padding: 0.6rem calc(env(safe-area-inset-right) + 0.75rem) calc(env(safe-area-inset-bottom) + 0.6rem) calc(env(safe-area-inset-left) + 0.75rem);
 }
 
+#update {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+#update p {
+  margin: 0;
+  font-weight: 600;
+}
+
 #notice {
   margin: 0;
   color: var(--soft);

@@ -695,4 +695,21 @@ dealForm.addEventListener("submit", (event) => {
 
 render();
 
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+// Updates
+
+if ("serviceWorker" in navigator) {
+  const { serviceWorker } = navigator;
+  serviceWorker.register("sw.js");
+  serviceWorker.addEventListener("message", ({ data }) => {
+    if (data === "update-ready") $("#update").hidden = false;
+  });
+  // An installed app stays in memory for days: coming back to it is no page load.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) serviceWorker.controller?.postMessage("check-update");
+  });
+  // The service worker switches to the staged version on the next page load.
+  $("#update button").addEventListener("click", () => {
+    endAllHolds();
+    location.reload();
+  });
+}
