@@ -24,6 +24,7 @@
         <label><input type="radio" name="mode" value="tarot"><span>Tarot</span></label>
       </fieldset>
       <button type="button" id="finish">Terminer</button>
+      <button type="button" id="reset" aria-label="Remettre à zéro" title="Remettre à zéro"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v5h5M4.6 9a8 8 0 1 1-.6 4"/></svg></button>
     </div>
     <div class="bar sorts" id="sorts" role="group" aria-label="Trier les joueurs">
       <span aria-hidden="true">Trier</span>
@@ -81,11 +82,12 @@
 
   <dialog id="reset-dialog" aria-labelledby="reset-title">
     <form method="dialog">
-      <h2 id="reset-title">Effacer les scores ?</h2>
-      <p>Les joueurs restent. Les points effacés ne peuvent pas être récupérés.</p>
+      <h2 id="reset-title">Remettre à zéro ?</h2>
+      <p>Ce qui est effacé ne peut pas être récupéré. Les autres modes de jeu ne changent pas.</p>
       <div class="actions">
         <button class="danger" value="current">Effacer la partie en cours</button>
         <button class="danger" value="all">Effacer toutes les parties</button>
+        <button class="danger" value="everything"></button>
         <button value="cancel" autofocus>Annuler</button>
       </div>
     </form>
@@ -95,15 +97,16 @@
     <form method="dialog">
       <h2 id="finish-title">Fin de partie</h2>
       <div class="fields" id="finish-options"></div>
+      <canvas id="card-image" role="img"></canvas>
       <pre id="card" tabindex="0" aria-label="Texte à partager"></pre>
       <p id="card-hint">Les bords s’alignent dans WhatsApp, Slack ou Discord, pas dans un SMS.</p>
       <div class="actions">
         <button type="button" class="primary" id="share">Partager</button>
-        <button type="button" id="copy">Copier le texte</button>
+        <button type="button" id="save">Enregistrer l’image</button>
+        <button type="button" id="copy"></button>
         <p id="share-status" role="status"></p>
         <button type="button" id="next">Partie suivante</button>
         <p>Mêmes joueurs, scores à zéro. Les parties terminées restent dans le partage.</p>
-        <button type="button" class="danger" id="reset">Effacer les scores</button>
         <button value="cancel">Revenir au jeu</button>
       </div>
     </form>

@@ -1,6 +1,6 @@
 const LIVE = "compteur";
 const STAGED = "compteur-staged";
-const ASSETS = ["./", "style.css", "app.js", "rules.js", "share.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
+const ASSETS = ["./", "style.css", "app.js", "rules.js", "share.js", "image.js", "manifest.webmanifest", "icons/icon.svg", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png"];
 
 const withoutIndex = (url) => url.replace(/\/index\.html$/, "/");
 

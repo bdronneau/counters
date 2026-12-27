@@ -1,5 +1,6 @@
 import { BELOTE_TOTAL, BELOTE_CAPOT, TAROT_TARGETS, TAROT_TOTAL, scoreBelote, scoreTarot } from "./rules.js";
 import { CARDS, formatNumber, renderCard } from "./share.js";
+import { drawScores } from "./image.js";
 
 const STORAGE_KEY = "compteur";
 const COLOR_COUNT = 8;
@@ -31,21 +32,18 @@ function save() {
   } catch {}
 }
 
+const newTeams = () => [
+  { id: 1, name: "Nous", color: 1, points: 0 },
+  { id: 2, name: "Eux", color: 0, points: 0 },
+];
+
+const newGame = (mode) => ({ players: mode === "belote" ? newTeams() : [], rounds: [] });
+
 const state = load() ?? {
   mode: "libre",
   sort: { key: "order", desc: false },
   nextId: 3,
-  games: {
-    libre: { players: [], rounds: [] },
-    belote: {
-      players: [
-        { id: 1, name: "Nous", color: 1, points: 0 },
-        { id: 2, name: "Eux", color: 0, points: 0 },
-      ],
-      rounds: [],
-    },
-    tarot: { players: [], rounds: [] },
-  },
+  games: { libre: newGame("libre"), belote: newGame("belote"), tarot: newGame("tarot") },
 };
 
 const game = () => state.games[state.mode];
@@ -76,6 +74,26 @@ function clearScores() {
   game().formerNames = {};
   for (const player of game().players) player.points = 0;
   recentChanges.clear();
+}
+
+function resetGame() {
+  state.games[state.mode] = newGame(state.mode);
+  recentChanges.clear();
+  // Tiles are bound to their player object, and the belote teams keep the same ids.
+  tilesList.replaceChildren();
+  tiles.clear();
+}
+
+/** Whether the current mode holds anything a reset would remove. */
+function isUntouched() {
+  const { players, rounds } = game();
+  const initial = newGame(state.mode).players;
+  return (
+    rounds.length === 0 &&
+    finishedParties().length === 0 &&
+    players.length === initial.length &&
+    players.every((player, index) => player.name === initial[index].name && player.points === 0)
+  );
 }
 
 function defaultName(players) {
@@ -161,6 +179,11 @@ function renderTiles() {
   }
 }
 
+function updateHeaderActions() {
+  $("#finish").disabled = !hasScores() && finishedParties().length === 0;
+  $("#reset").disabled = isUntouched();
+}
+
 function render() {
   const { players, rounds } = game();
   const isLibre = state.mode === "libre";
@@ -185,7 +208,7 @@ function render() {
   $("#deal").disabled = isTarot && (players.length < TAROT_MIN || players.length > TAROT_MAX);
   $("#history").textContent = `Donnes jouées (${rounds.length})`;
   $("#history").disabled = rounds.length === 0;
-  $("#finish").disabled = !hasScores() && finishedParties().length === 0;
+  updateHeaderActions();
   const notices = [];
   if (finishedParties().length) notices.push(`Partie ${finishedParties().length + 1}.`);
   if (isTarot && players.length < TAROT_MIN) notices.push("Il faut 3 à 5 joueurs pour saisir une donne.");
@@ -218,6 +241,7 @@ function changePoints(player, amount) {
   player.points += amount;
   recentChanges.set(player.id, (recentChanges.get(player.id) ?? 0) + amount);
   updateTile(player);
+  updateHeaderActions();
 }
 
 function holdPace(ticks) {
@@ -244,6 +268,10 @@ function endHold(pointerId) {
   hold.button.classList.remove("held");
   if (hold.ticks) save();
   settleLater();
+}
+
+function endAllHolds() {
+  for (const pointerId of [...holds.keys()]) endHold(pointerId);
 }
 
 function bindHalf(button, player, sign) {
@@ -297,11 +325,11 @@ tilesList.addEventListener(
 );
 
 document.addEventListener("contextmenu", (event) => {
-  if (!event.target.closest('input:not([type="radio"]), #card')) event.preventDefault();
+  if (!event.target.closest('input:not([type="radio"]), #card, #card-image')) event.preventDefault();
 });
 
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) for (const pointerId of [...holds.keys()]) endHold(pointerId);
+  if (document.hidden) endAllHolds();
 });
 
 // Header and footer
@@ -334,6 +362,8 @@ $("#add").addEventListener("submit", (event) => {
 // Dialogs
 
 function openDialog(selector) {
+  // Another finger may still be counting on a player this dialog can remove.
+  endAllHolds();
   const dialog = $(selector);
   dialog.returnValue = "";
   dialog.showModal();
@@ -371,34 +401,62 @@ $("#player-dialog").addEventListener("close", ({ target }) => {
 
 const TITLES = { libre: "Scores", belote: "Belote", tarot: "Tarot" };
 
-function shareText() {
-  return renderCard(state.card ?? "podium", {
-    title: TITLES[state.mode],
-    date: new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }),
-    parties: allParties(),
-    lowWins: state.mode === "libre" && Boolean(game().lowWins),
-  });
-}
+const cardStyle = () => state.card ?? "image";
+
+const shareData = () => ({
+  title: TITLES[state.mode],
+  date: new Date().toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" }),
+  parties: allParties(),
+  lowWins: state.mode === "libre" && Boolean(game().lowWins),
+});
+
+const shareText = () => renderCard(cardStyle(), shareData());
 
 /** The text to send: chat apps need the backticks to pick a fixed-width font. */
-const sentText = () => (CARDS[state.card]?.mono ? `\`\`\`\n${shareText()}\n\`\`\`` : shareText());
+const sentText = () => (CARDS[cardStyle()].mono ? `\`\`\`\n${shareText()}\n\`\`\`` : shareText());
+
+const pngFile = (parts) => new File(parts, "scores.png", { type: "image/png" });
+const canShareImage = Boolean(navigator.canShare?.({ files: [pngFile([])] }));
+
+// Encoded with the preview: Safari only opens the share sheet right after the tap.
+let imageFile;
+
+function renderImage() {
+  const canvas = $("#card-image");
+  const data = shareData();
+  drawScores(canvas, data);
+  canvas.setAttribute("aria-label", renderCard("short", data));
+  imageFile = null;
+  canvas.toBlob((blob) => {
+    imageFile = pngFile([blob]);
+    for (const button of [$("#share"), $("#save"), $("#copy")]) button.disabled = false;
+  }, "image/png");
+}
 
 function renderCardPreview() {
-  const mono = Boolean(CARDS[state.card]?.mono);
-  $("#card").textContent = shareText();
+  const isImage = cardStyle() === "image";
+  const mono = !isImage && Boolean(CARDS[cardStyle()].mono);
+  $("#card-image").hidden = !isImage;
+  $("#card").hidden = isImage;
   $("#card").classList.toggle("mono", mono);
   $("#card-hint").hidden = !mono;
+  $("#share").hidden = isImage ? !canShareImage : !navigator.share;
+  $("#save").hidden = !isImage || canShareImage;
+  $("#copy").hidden = isImage && !window.ClipboardItem;
+  $("#copy").textContent = isImage ? "Copier l’image" : "Copier le texte";
   $("#share-status").textContent = "";
+  for (const button of [$("#share"), $("#save"), $("#copy")]) button.disabled = isImage;
+  if (isImage) renderImage();
+  else $("#card").textContent = shareText();
 }
 
 $("#finish").addEventListener("click", () => {
-  const cards = Object.entries(CARDS).map(([id, card]) => [id, card.label]);
-  const options = [choice("card", "Style de la carte", cards, state.card ?? "podium")];
+  const cards = [["image", "Image"], ...Object.entries(CARDS).map(([id, card]) => [id, card.label])];
+  const options = [choice("card", "Style de la carte", cards, cardStyle())];
   if (state.mode === "libre") {
     options.unshift(choice("winner", "Qui gagne ?", [["high", "Le plus haut score"], ["low", "Le plus bas score"]], game().lowWins ? "low" : "high"));
   }
   $("#finish-options").replaceChildren(...options);
-  $("#share").hidden = !navigator.share;
   $("#next").disabled = !hasScores();
   renderCardPreview();
   openDialog("#finish-dialog");
@@ -413,19 +471,27 @@ $("#finish-options").addEventListener("change", ({ target }) => {
 
 $("#share").addEventListener("click", async () => {
   try {
-    await navigator.share({ text: sentText() });
+    await navigator.share(cardStyle() === "image" ? { files: [imageFile] } : { text: sentText() });
   } catch (error) {
     // AbortError: the user closed the share sheet.
-    if (error.name !== "AbortError") $("#share-status").textContent = "Le partage n’a pas marché. Copiez le texte à la place.";
+    if (error.name !== "AbortError") $("#share-status").textContent = "Le partage n’a pas marché. Essayez de copier à la place.";
   }
 });
 
+$("#save").addEventListener("click", () => {
+  const link = element("a", { href: URL.createObjectURL(imageFile), download: imageFile.name });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+});
+
 $("#copy").addEventListener("click", async () => {
+  const isImage = cardStyle() === "image";
   try {
-    await navigator.clipboard.writeText(sentText());
-    $("#share-status").textContent = "Texte copié.";
+    if (isImage) await navigator.clipboard.write([new ClipboardItem({ "image/png": imageFile })]);
+    else await navigator.clipboard.writeText(sentText());
+    $("#share-status").textContent = isImage ? "Image copiée." : "Texte copié.";
   } catch {
-    $("#share-status").textContent = "Copie refusée par le navigateur. Sélectionnez le texte de la carte.";
+    $("#share-status").textContent = isImage ? "Copie refusée par le navigateur." : "Copie refusée par le navigateur. Sélectionnez le texte de la carte.";
   }
 });
 
@@ -437,16 +503,19 @@ $("#next").addEventListener("click", () => {
 });
 
 $("#reset").addEventListener("click", () => {
-  $("#finish-dialog").close();
   $('#reset-dialog [value="current"]').hidden = !hasScores();
   $('#reset-dialog [value="all"]').hidden = finishedParties().length === 0;
+  $('#reset-dialog [value="everything"]').textContent = state.mode === "belote" ? "Tout effacer, noms des équipes compris" : "Tout supprimer, joueurs compris";
   openDialog("#reset-dialog");
 });
 
 $("#reset-dialog").addEventListener("close", ({ target }) => {
-  if (target.returnValue !== "current" && target.returnValue !== "all") return;
-  if (target.returnValue === "all") game().parties = [];
-  clearScores();
+  const { returnValue } = target;
+  if (returnValue === "everything") resetGame();
+  else if (returnValue === "all" || returnValue === "current") {
+    if (returnValue === "all") game().parties = [];
+    clearScores();
+  } else return;
   commit();
 });
 

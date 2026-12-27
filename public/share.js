@@ -6,7 +6,7 @@ const TICKET_WIDTH = 26;
 
 export const formatNumber = (n) => String(n).replace("-", "−");
 
-const plural = (count, noun) => `${count} ${noun}${count > 1 ? "s" : ""}`;
+export const plural = (count, noun) => `${count} ${noun}${count > 1 ? "s" : ""}`;
 const place = (rank) => MEDALS[rank - 1] ?? `${rank}.`;
 
 /** Best first; tied entries share the same rank. */
