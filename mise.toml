@@ -1,0 +1,10 @@
+[tools]
+node = "24"
+
+[tasks.serve]
+description = "Serve the app on http://localhost:8090"
+run = "uv run --no-project python -m http.server 8090 --bind 127.0.0.1 --directory public"
+
+[tasks.tests]
+description = "Launch the scoring rules tests"
+run = "node --test"
