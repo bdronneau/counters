@@ -1,0 +1,12 @@
+---
+# Renovate updates the GitHub Actions and mise.toml: see renovate.json.
+version: 2
+updates:
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      time: "07:00"
+      day: monday
+    commit-message:
+      prefix: chore
