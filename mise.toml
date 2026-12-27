@@ -1,5 +1,5 @@
 [tools]
-node = "24"
+node = "26"
 
 [tasks.serve]
 description = "Serve the app on http://localhost:8090"
